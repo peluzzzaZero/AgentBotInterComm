@@ -1,0 +1,16 @@
+[PASS] S1 recorrido completo con tres acuses y respuesta
+       B=completed A=completed acuses_B=['claim', 'close', 'custody'] lanzamientos=1 respuestas_en_A=1
+[PASS] S2 duplicado deliberado: un solo encargo y un solo lanzamiento
+       respuestas=[(200, True), (200, True)] filas_en_B=1 lanzamientos=1
+[PASS] S3 desconexión y reentrega sin pérdida ni duplicado
+       ausente_con_B_apagado=True estado_en_A=submitted B=completed A=completed filas=1 lanzamientos=1
+[PASS] S4 proceso sin reclamo: vuelve a cola, queda registrado, y al agotar intentos cierra failed
+       evento=[('wake_failed_no_claim', 'attempt 1: process did not claim within 4s; task returned to queue')] B=failed intentos=2 A=failed acuses_reclamo=0
+[PASS] S5 negativos de seguridad: sin permiso / sin wake / solo-local remoto
+       (a) B=rejected (b) B=queued lanzamientos=0 (c) origen: HTTP 403 {"result":"classification violation: solo-local to remote node","task_id":"eba0201e-fc4d-46b5-b34d-b0e10596f63a"}
+[PASS] S6 firma inválida rechazada y registrada
+       HTTP=401 tarea_creada=False eventos=[('rejected', 'invalid signature')]
+[PASS] S7 puerta humana: awaiting-human, sin lanzamiento, ningún agente lo mueve
+       B=awaiting-human lanzamientos=0 claim=task_claim -> ERROR: task is at the human gate; no agent may move it close=task_close -> ERROR: task is at the human gate; no agent may move it
+
+RESUMEN: 7/7 escenarios en PASS
