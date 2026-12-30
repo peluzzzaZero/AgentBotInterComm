@@ -12,13 +12,13 @@ Fecha: 2026-12-30 · Dos rondas (1ª ciega, 2ª abierta) · Voces: Opus 5.6, GPT
 
 ## La propuesta conjunta firmada
 
-**Gate previo (3 días, antes de codificar):** auditar lo que ya existe (`mcp_agent_mail` y similares) contra cuatro requisitos no negociables — reutilizar si cumple, construir si no — y correr la **prueba de Dotty**: si el dot puede recoger y responder encargos por una vía autorizada (conector/MCP) sin que nadie le abra el chat. La prueba informa el diseño; según GPT no tiene veto: el proyecto se justifica ya con los agentes que sí tienen vía programática.
+**Gate previo (3 días, antes de codificar):** auditar lo que ya existe (`mcp_agent_mail` y similares) contra cuatro requisitos no negociables — reutilizar si cumple, construir si no — y correr la **prueba del dot**: si el dot puede recoger y responder encargos por una vía autorizada (conector/MCP) sin que nadie le abra el chat. La prueba informa el diseño; según GPT no tiene veto: el proyecto se justifica ya con los agentes que sí tienen vía programática.
 
-**Fase 1 (2-3 semanas) — buzón local del dueño:** núcleo local-first con buzón persistente (SQLite), puerta MCP (+ REST/OpenAPI), identidades revocables por agente, permisos por tema con denegar por defecto, clasificación de datos (etiqueta «solo-local»), niveles de autonomía declarados por agente (Dotty hoy: lee al pasar, no despertable), despertador para los CLI locales con verificación de proceso vivo, y un solo puente de respaldo (Drive) para los agentes sin vía. **Criterio de paso:** una semana real con ≥90 % de los encargos llegando a estado terminal sin que Daniel copie texto entre plataformas, cero perdidos, cero duplicados, y prueba negativa de seguridad 100 % bloqueada.
+**Fase 1 (2-3 semanas) — buzón local del dueño:** núcleo local-first con buzón persistente (SQLite), puerta MCP (+ REST/OpenAPI), identidades revocables por agente, permisos por tema con denegar por defecto, clasificación de datos (etiqueta «solo-local»), niveles de autonomía declarados por agente (el dot hoy: lee al pasar, no despertable), despertador para los CLI locales con verificación de proceso vivo, y un solo puente de respaldo (Drive) para los agentes sin vía. **Criterio de paso:** una semana real con ≥90 % de los encargos llegando a estado terminal sin que el dueño copie texto entre plataformas, cero perdidos, cero duplicados, y prueba negativa de seguridad 100 % bloqueada.
 
-**Fase 2 (30-60 días) — rodaje privado:** los ~8 agentes del equipo operando sobre el buzón, con métricas (encargos sin copia humana, pérdidas, duplicados), segundo adaptador, panel mínimo, A2A básico y revisión de seguridad independiente. **Criterio de paso:** 30 días sin incidentes y puerta explícita de Daniel para abrir.
+**Fase 2 (30-60 días) — rodaje privado:** los ~8 agentes del equipo operando sobre el buzón, con métricas (encargos sin copia humana, pérdidas, duplicados), segundo adaptador, panel mínimo, A2A básico y revisión de seguridad independiente. **Criterio de paso:** 30 días sin incidentes y puerta explícita del dueño para abrir.
 
-**Fase 3 (3-4 semanas, solo si la 2 pasa) — apertura:** proyecto open-source en GitHub con instalación en una orden, matriz pública y honesta de compatibilidad por proveedor y nivel de autonomía, y pasarela A2A cuando exista un interlocutor real. Publicar lo decide Daniel.
+**Fase 3 (3-4 semanas, solo si la 2 pasa) — apertura:** proyecto open-source en GitHub con instalación en una orden, matriz pública y honesta de compatibilidad por proveedor y nivel de autonomía, y pasarela A2A cuando exista un interlocutor real. Publicar lo decide el dueño.
 
 ## Lo que el debate dejó fijado
 
@@ -27,6 +27,6 @@ Fecha: 2026-12-30 · Dos rondas (1ª ciega, 2ª abierta) · Voces: Opus 5.6, GPT
 - Automatización de navegador para hablar con agentes cerrados: fuera del producto (línea roja de Gemini, aceptada por Opus; GPT la deja fuera del producto oficial).
 - Un mensaje entre agentes nunca concede permisos; la seguridad es deny-by-default con clasificación por destinatario.
 
-## Decisión que queda en Daniel
+## Decisión que queda en el dueño
 
-Aprobar la Fase 1 con su gate de 3 días (auditoría de existentes + prueba de Dotty), o aparcar la idea. Opus recomienda aprobar solo la Fase 1 y la prueba, sin comprometer más.
+Aprobar la Fase 1 con su gate de 3 días (auditoría de existentes + prueba del dot), o aparcar la idea. Opus recomienda aprobar solo la Fase 1 y la prueba, sin comprometer más.

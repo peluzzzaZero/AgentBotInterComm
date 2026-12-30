@@ -1,6 +1,6 @@
-# La idea P2P de Daniel y su análisis — receptores que se conectan y despertar por comando
+# La idea P2P del dueño y su análisis — receptores que se conectan y despertar por comando
 
-## La idea (Daniel, 2026-12-30, literal)
+## La idea (el dueño, 2026-12-30, literal)
 
 «Se me ocurre una idea de hacer tipo de receptores y que se conecten... es decir el repo hace de emisor y receptor... un p2p pero con los protocolos ACP, A2A y/o MCP para la comunicación entre ellos y para el despertar los comandos.. quizas que se trigue un comando en los cli o comunicacion no se...»
 
@@ -23,8 +23,8 @@ Las tres voces coinciden: **ADOPTAR EN PARTE** — la idea mejora lo firmado en 
 3. **El despertar por comando resuelve los CLI locales**: el receptor autentica el encargo, lo guarda, y lanza el CLI del agente con una **plantilla fija local** (sin shell, tipo `claude -p` / `codex exec` con el ID del encargo), exigiendo que el proceso lanzado reclame la tarea por MCP y verificando proceso vivo hasta el estado terminal. Lo nuevo frente a lo firmado: despierta cada máquina a los suyos, no un centro.
 4. **Protocolos con un solo núcleo**: MCP = puerta local del agente; A2A = semántica de tareas entre agentes; REST/OpenAPI = conectores entre nodos. ACP no es protocolo de comunicación entre agentes (se integró en A2A); queda solo como posible adaptador de sesiones de programación en fases posteriores.
 5. **La línea de seguridad es quién decide**: el emisor *solicita* capacidades preautorizadas; el receptor decide si se ejecuta, con qué plantilla y con qué permisos. El encargo viaja como **datos estructurados firmados, nunca como código ni comandos libres**; plantillas cerradas, sandbox acotado, deduplicación, denegar por defecto. Si el remitente pudiera elegir qué se ejecuta, ya no sería un sistema de encargos: sería ejecución remota de código entre agentes. Dinero, borrado, publicación y accesos quedan siempre en el dueño, fuera del canal.
-6. **Lo que la idea no mueve**: Dotty y los agentes cerrados sin máquina propia siguen sin despertar posible — un receptor externo no crea capacidad de ejecución dentro de una plataforma cerrada. Su nivel declarado sigue siendo pasivo/pull, sin automatización de navegador.
-7. **Arranque**: dos nodos y dos CLI reales primero, probando recuperación tras desconexión, cero duplicados y bloqueo de encargos no autorizados, antes de escalar a los 8 agentes. El gate de 3 días (auditar existentes + prueba de Dotty) se mantiene.
+6. **Lo que la idea no mueve**: El dot y los agentes cerrados sin máquina propia siguen sin despertar posible — un receptor externo no crea capacidad de ejecución dentro de una plataforma cerrada. Su nivel declarado sigue siendo pasivo/pull, sin automatización de navegador.
+7. **Arranque**: dos nodos y dos CLI reales primero, probando recuperación tras desconexión, cero duplicados y bloqueo de encargos no autorizados, antes de escalar a los 8 agentes. El gate de 3 días (auditar existentes + prueba del dot) se mantiene.
 
 ## Estado
 
