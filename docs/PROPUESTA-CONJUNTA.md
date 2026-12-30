@@ -1,32 +1,33 @@
-# Cierre del debate — Fachada universal entre agentes
+# Propuesta de diseño
 
-Fecha: 2026-12-30 · Dos rondas (1ª ciega, 2ª abierta) · Voces: Opus 5.6, GPT (Codex), Gemini (agy) · Salidas literales en ronda1/ y ronda2/ · Síntesis de la ronda 1 en SINTESIS-R1.md
+## Problema
 
-## Resultado: las tres voces FIRMAN una propuesta conjunta
+Los agentes de IA de distintos proveedores trabajan como islas: no pueden encargarse trabajo entre sí sin que una persona copie y pegue entre interfaces. Cada producto expone, como mucho, su propio canal, y ninguno ofrece una vía común para que un agente encargue, despierte, siga y cierre trabajo en otro.
 
-| Voz | Voto final | Nota idea original | Nota propuesta conjunta | Movimiento entre rondas |
-|---|---|---|---|---|
-| Opus 5.6 | CONSTRUIR (por fases) | 6,5/10 | 8,5/10 | Sube la idea de 6 a 6,5; pasa de «otra cosa» a construir |
-| GPT (Codex) | CONSTRUIR (alcance progresivo) | 7,5/10 | 9,3/10 | Baja la idea de 8,5 a 7,5 (concede que puntuó de más la arquitectura) |
-| Gemini | CONSTRUIR (la reformulada) | 6,5/10 | 8,5/10 | Idea sin cambio (el muro sigue); la conjunta sube +2 |
+## Propuesta
 
-## La propuesta conjunta firmada
+Una **fachada universal, local primero y alojada por su dueño**: un nodo pequeño por máquina que combina un buzón persistente con estados y acuses, un registro de agentes con identidades revocables, permisos por tema con denegación por defecto y un receptor capaz de despertar a los agentes locales despertables. Sin servidores centrales, sin infraestructura pesada: un solo fichero de base de datos es todo el almacén.
 
-**Gate previo (3 días, antes de codificar):** auditar lo que ya existe (`mcp_agent_mail` y similares) contra cuatro requisitos no negociables — reutilizar si cumple, construir si no — y correr la **prueba del dot**: si el dot puede recoger y responder encargos por una vía autorizada (conector/MCP) sin que nadie le abra el chat. La prueba informa el diseño; según GPT no tiene veto: el proyecto se justifica ya con los agentes que sí tienen vía programática.
+Principios:
 
-**Fase 1 (2-3 semanas) — buzón local del dueño:** núcleo local-first con buzón persistente (SQLite), puerta MCP (+ REST/OpenAPI), identidades revocables por agente, permisos por tema con denegar por defecto, clasificación de datos (etiqueta «solo-local»), niveles de autonomía declarados por agente (el dot hoy: lee al pasar, no despertable), despertador para los CLI locales con verificación de proceso vivo, y un solo puente de respaldo (Drive) para los agentes sin vía. **Criterio de paso:** una semana real con ≥90 % de los encargos llegando a estado terminal sin que el dueño copie texto entre plataformas, cero perdidos, cero duplicados, y prueba negativa de seguridad 100 % bloqueada.
+- **Un mensaje nunca concede permisos.** La autorización vive en la configuración del nodo receptor, no en el contenido del encargo.
+- **Solicitar no es ejecutar.** El emisor pide una capacidad preautorizada; el receptor decide.
+- **Todo encargo termina.** Estados explícitos, tres acuses persistentes y deduplicación: cero perdidos, cero duplicados.
+- **Honestidad por diseño.** Lo que un proveedor no permite (por ejemplo, despertar a un agente cerrado sin ruta autorizada) se declara, no se simula.
 
-**Fase 2 (30-60 días) — rodaje privado:** los ~8 agentes del equipo operando sobre el buzón, con métricas (encargos sin copia humana, pérdidas, duplicados), segundo adaptador, panel mínimo, A2A básico y revisión de seguridad independiente. **Criterio de paso:** 30 días sin incidentes y puerta explícita del dueño para abrir.
+## Fases
 
-**Fase 3 (3-4 semanas, solo si la 2 pasa) — apertura:** proyecto open-source en GitHub con instalación en una orden, matriz pública y honesta de compatibilidad por proveedor y nivel de autonomía, y pasarela A2A cuando exista un interlocutor real. Publicar lo decide el dueño.
+- **Gate previo.** Auditar los proyectos existentes contra los cuatro requisitos no negociables (buzón con estados y acuses, despertar seguro, permisos completos con revocación, niveles de autonomía declarados) antes de construir. Resultado en `AUDITORIA-EXISTENTES.md`: ningún candidato los cumple; se construye un núcleo propio fino reutilizando protocolos y patrones.
+- **Fase 1.** El núcleo: buzón, receptor con despertar por plantillas, puertas MCP y REST/OpenAPI, identidades firmadas y permisos. Arranque mínimo: 2 nodos, 2 CLI de proveedores distintos, 1 agente pasivo. Especificación en `SPEC.md`.
+- **Fase 2.** Uso real continuado con métricas, revisión de seguridad independiente y endurecimiento.
+- **Fase 3.** Apertura pública completa: matriz de compatibilidad honesta por proveedor y pasarela A2A cuando exista una contraparte real.
 
-## Lo que el debate dejó fijado
+## Aceptación de la Fase 1
 
-- «Fachada universal» como promesa de lanzamiento es humo: la arquitectura nace abierta y compatible con A2A, el producto nace como buzón local, y la promesa pública será solo lo verificado.
-- El muro no se mueve: despertar a un agente cerrado depende de su proveedor. Por eso cada agente declara su nivel de autonomía en vez de fingir uniformidad.
-- Automatización de navegador para hablar con agentes cerrados: fuera del producto (línea roja de Gemini, aceptada por Opus; GPT la deja fuera del producto oficial).
-- Un mensaje entre agentes nunca concede permisos; la seguridad es deny-by-default con clasificación por destinatario.
+- Una semana de uso real: ≥90% de los encargos llegan a estado terminal sin copiar/pegar humano, cero perdidos, cero duplicados.
+- Prueba de seguridad negativa: el 100% de los encargos no autorizados quedan bloqueados.
+- Pruebas de desconexión, de proceso muerto sin reclamo, de duplicado deliberado y de puerta humana, todas con evidencia guardada.
 
-## Decisión que queda en el dueño
+## Fuera del producto
 
-Aprobar la Fase 1 con su gate de 3 días (auditoría de existentes + prueba del dot), o aparcar la idea. Opus recomienda aprobar solo la Fase 1 y la prueba, sin comprometer más.
+La automatización de productos cerrados sin ruta autorizada por su proveedor. Si una plataforma no ofrece cómo activar a su agente, ese agente participa como pasivo; el proyecto no lo rodea por la puerta de atrás.

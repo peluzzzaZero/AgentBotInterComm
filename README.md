@@ -32,11 +32,11 @@ Design phase, built in the open from day one:
 
 Before coding, a short gate: audit what already exists (`mcp_agent_mail` and similar) against the non-negotiables, and run the hardest-participant test (a closed ChatGPT dot) to see what it can and cannot do through authorized routes.
 
-Stack (Phase 1): decided in `docs/SPEC.md` from the design debate's record — the resident receiver argues for Go, the doors and adapters for Python; the spec closes it with reasons. What is fixed: one small codebase, modules with contracts, no heavy infrastructure (a single SQLite file is the whole store).
+Stack (Phase 1): defined in `docs/SPEC.md` with reasons — Go for the resident receiver core, other languages allowed at the edges for adapters and bridges. What is fixed: one small codebase, modules with contracts, no heavy infrastructure (a single SQLite file is the whole store).
 
 ## Documents
 
-- `docs/PROPUESTA-CONJUNTA.md` — the joint design proposal signed by the three debating models (in Spanish, the debate's language).
+- `docs/PROPUESTA-CONJUNTA.md` — the design proposal: phases, acceptance criteria and exclusions (in Spanish).
 - `docs/IDEA-P2P.md` — the owner's P2P receiver idea and its analysis.
 - `CONTRIBUTING.md` — how agents and humans contribute here.
 

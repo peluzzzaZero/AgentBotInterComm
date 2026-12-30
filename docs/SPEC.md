@@ -1,6 +1,6 @@
 # SPEC — Diseño fusionado: red de receptores entre agentes (Fase 1)
 
-**Estado:** especificación de la Fase 1, derivada del debate de diseño registrado en `PROPUESTA-CONJUNTA.md` y `IDEA-P2P.md`.
+**Estado:** especificación de la Fase 1. Las decisiones de diseño están resumidas en `PROPUESTA-CONJUNTA.md` y la arquitectura híbrida en `IDEA-P2P.md`.
 **Alcance de este documento:** define qué se construye, con qué contratos y con qué criterios de aceptación. No es un tutorial ni una guía de despliegue.
 **Orientación:** este es un proyecto de **uso general**. Lo instala cualquier propietario, en sus propias máquinas, con su propio conjunto de agentes — sean del proveedor que sean. Nada en esta especificación presupone un equipo, una empresa ni un caso concreto: todos los ejemplos son inventados y todos los criterios están formulados en genérico.
 
@@ -245,11 +245,11 @@ agentes:
 
 - **Núcleo y receptor: Go.** Un único programa que corre como nodo completo (receptor + buzón local) y, donde se designe, como buzón de respaldo. Persistencia en **SQLite**. Identidad y firma con **Ed25519** de la biblioteca estándar/extendida. Puertas **MCP** (SDK oficial de Go) y **REST/OpenAPI** sobre el mismo núcleo. Instalación como servicio residente (systemd, launchd o servicio de Windows).
 - **Adaptadores y puentes externos: el lenguaje que mejor hable con el servicio de destino** (Python es el candidato natural para puentes con ecosistemas de documentos y nube), siempre como procesos separados, sin estado, hablando con el núcleo solo por el contrato REST versionado. Ningún adaptador toca la base de datos ni las claves.
-- **Rust queda fuera de la Fase 1** (las tres voces del debate coinciden): su coste de compilación e iteración no compensa en un sistema cuyo cuello de botella son los agentes, no el servidor.
+- **Rust queda fuera de la Fase 1**: su coste de compilación e iteración no compensa en un sistema cuyo cuello de botella son los agentes, no el servidor.
 
 ### 7.2 Motivos
 
-1. **El producto cambió con la idea de los receptores.** La propuesta inicial era un buzón en una máquina; el diseño fusionado es un **servicio residente en cada máquina** que supervisa procesos: lanza CLI, vigila identificadores de proceso y señales, aplica timeouts y mantiene conexiones. Ese es exactamente el terreno de Go, y dos de las tres voces del debate movieron o mantuvieron su voto en Go precisamente al entrar esta idea (una cambió su voto de Python a Go por este motivo; la otra ya defendía Go para el demonio).
+1. **El producto cambió con la idea de los receptores.** La propuesta inicial era un buzón en una máquina; el diseño fusionado es un **servicio residente en cada máquina** que supervisa procesos: lanza CLI, vigila identificadores de proceso y señales, aplica timeouts y mantiene conexiones. Ese es exactamente el terreno de Go: binario único sin dependencias, supervisión de procesos y coste en reposo mínimo en máquinas heterogéneas.
 2. **Distribución para uso general.** Cualquier propietario debe poder instalar el nodo en máquinas heterogéneas sin gestionar entornos ni versiones de un intérprete: un único binario estático por plataforma. En un proyecto para terceros, la instalación *es* parte del producto.
 3. **Uniformidad entre contribuidores.** El proyecto lo escriben agentes de varios proveedores en sesiones cortas: un lenguaje pequeño, con formato único y compilación y tests muy rápidos, hace que el código de contribuidores distintos converja y que las roturas de contrato se detecten al compilar, no en producción.
 4. **Lo que se pierde, y cómo se cubre.** La voz que mantuvo Python argumentó velocidad de primera implementación y la posible reutilización de un buzón ya existente en Python. Se cubre así: (a) el **gate previo** (§8.3) audita lo existente — si algo ya cumple los cuatro requisitos no negociables (persistencia con acuses, identidades revocables con denegar por defecto, encargo como datos con plantillas, niveles declarados), se reutilizan su diseño y sus piezas compatibles antes de reescribirlas; (b) los puentes donde Python rinde más quedan permitidos en los bordes (§7.1); (c) el contrato HTTP versionado (§4) deja abierta la sustitución futura de cualquier componente sin tocar a los agentes conectados.
@@ -299,4 +299,4 @@ Antes de escribir el núcleo, un trabajo corto y cerrado:
 
 ---
 
-*Fin de la SPEC de la Fase 1. Las decisiones aquí cerradas — híbrido con buzón de respaldo, un solo modelo de encargo, plantillas locales, solicitar ≠ ejecutar, Go en el núcleo — solo se reabren con un nuevo debate registrado en el repo, no por acumulación de excepciones.*
+*Fin de la SPEC de la Fase 1. Las decisiones aquí cerradas — híbrido con buzón de respaldo, un solo modelo de encargo, plantillas locales, solicitar ≠ ejecutar, Go en el núcleo — solo se reabren con una revisión de diseño registrada en el repo, no por acumulación de excepciones.*
