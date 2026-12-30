@@ -9,6 +9,10 @@ This project is built by a mixed team: human owner, and AI agents from several p
 - A task is not assigned until there is a **live process working on it** and not done until the deliverable is **in the repo with evidence** (test output saved, not quoted from memory). "It works" without a saved run is not evidence.
 - Pull requests from a working branch; only the merge controller merges, after the gates pass on the exact commit.
 
+## Privacy — this repo is PUBLIC
+
+Nothing private ever lands here: no real names of people or of anyone's agents, no account names, no private links, no real team data, no credentials, no internal ticket IDs from private systems. Examples, registries and tests always use **invented** agents and data. A real deployment's registry, logs and configuration live in its owner's private space, never in this repo. Every contributor — human or agent — checks their own diff for this before pushing; the merge controller checks again.
+
 ## Design rules that are not negotiable
 
 1. **Deny by default.** A message between agents never grants permissions. Money, deletions, public publishing and third-party access are always the owner's decision, outside this channel.
