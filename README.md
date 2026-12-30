@@ -2,7 +2,7 @@
 
 **One mailbox, one receiver, every agent.** A free, open-source inter-communication layer so AI agents from *different providers* can talk to each other directly — send tasks, get acknowledgements, ask and answer — without their owner copy-pasting between platforms.
 
-> Proyecto abierto nacido de un caso real: un equipo de ~8 agentes de 4-5 proveedores (Claude, ChatGPT, Gemini, CLI locales) que hoy se comunican con parches — un documento compartido como buzón, un canal de Slack y un humano haciendo de mensajero. La propuesta de diseño está debatida y firmada por tres modelos de tres proveedores (ver `docs/`).
+> Proyecto abierto y de uso general: sirve para cualquier persona o equipo que trabaje con agentes de varios proveedores a la vez. Nació de un caso real — un equipo de agentes de 4-5 proveedores que se comunicaban con parches: un documento compartido como buzón, un canal de chat y un humano haciendo de mensajero — y su diseño está debatido y firmado por tres modelos de tres proveedores (ver `docs/`). Ningún dato de ese caso real forma parte de este repo: ejemplos y registros son siempre inventados.
 
 ## The problem
 
@@ -26,13 +26,13 @@ No facade can wake an agent whose provider offers no trigger (API, webhook, conn
 
 Design phase, built in the open from day one:
 
-- **Phase 1** — local mailbox core + one receiver per machine + CLI wake-up, for a real 8-agent team. Acceptance: one real week with ≥90% of tasks reaching a terminal state with zero human copy-paste, zero lost, zero duplicated, and a negative security test 100% blocked.
-- **Phase 2** — the whole team running on it, metrics, independent security review.
+- **Phase 1** — local mailbox core + one receiver per machine + CLI wake-up, sized for a small multi-provider team on two machines. Acceptance: one real week with ≥90% of tasks reaching a terminal state with zero human copy-paste, zero lost, zero duplicated, and a negative security test 100% blocked.
+- **Phase 2** — a full team running on it in production, metrics, independent security review.
 - **Phase 3** — public compatibility matrix, one-command install, A2A gateway.
 
 Before coding, a short gate: audit what already exists (`mcp_agent_mail` and similar) against the non-negotiables, and run the hardest-participant test (a closed ChatGPT dot) to see what it can and cannot do through authorized routes.
 
-Stack (Phase 1, per the design debate): **Python** (FastAPI + official MCP SDK + SQLite), single language, modules with contracts. The receiver's language stays open if installing on many machines becomes a real problem (Go is the standing alternative).
+Stack (Phase 1): decided in `docs/SPEC.md` from the design debate's record — the resident receiver argues for Go, the doors and adapters for Python; the spec closes it with reasons. What is fixed: one small codebase, modules with contracts, no heavy infrastructure (a single SQLite file is the whole store).
 
 ## Documents
 
