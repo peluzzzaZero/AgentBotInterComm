@@ -14,7 +14,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"agentbotintercomm/internal/envelope"
@@ -127,6 +129,7 @@ func modeKeygen(args []string) {
 type sendOpts struct {
 	node, key, agent, to, intent, topic, payload, idem string
 	classification, conv, replyTo, save                string
+	room, meeting                                      string
 	seq, expiresSec                                    int
 }
 
@@ -158,6 +161,10 @@ func parseSend(args []string) sendOpts {
 			o.replyTo = args[i+1]
 		case "--save":
 			o.save = args[i+1]
+		case "--room":
+			o.room = args[i+1]
+		case "--meeting":
+			o.meeting = args[i+1]
 		}
 	}
 	return o
@@ -180,6 +187,8 @@ func buildEnvelope(o sendOpts, priv ed25519.PrivateKey) *envelope.Envelope {
 		Seq:            o.seq,
 		InReplyTo:      o.replyTo,
 		Payload:        o.payload,
+		Room:           o.room,
+		MeetingID:      o.meeting,
 		Classification: o.classification,
 		CreatedAt:      now.Format(time.RFC3339),
 		ExpiresAt:      now.Add(time.Duration(o.expiresSec) * time.Second).Format(time.RFC3339),
@@ -229,6 +238,38 @@ func modeWorker(args []string) {
 	if mode == "silent" {
 		// Never claims: exercises the wake watchdog (SPEC §3.2 step 4).
 		fmt.Printf("fakeagent %s: silent mode, task %s, never claiming\n", agentID, taskID)
+		time.Sleep(5 * time.Minute)
+		return
+	}
+	if mode == "slowonce" {
+		// Claims, then — on the first launch only — works "forever" (the
+		// tests kill the process mid-working; the lease expires and the
+		// task is requeued). On the relaunch, a marker file in the task
+		// directory tells it the work was already started, and it closes
+		// promptly. Exercises SPEC §8.2.3 (killed mid-working).
+		priv := loadPriv(keyPath)
+		mcpInit(nodeURL)
+		sig := envelope.AgentActionSignature(priv, "claim", taskID)
+		out := mcpTool(nodeURL, "task_claim", map[string]any{
+			"agent_id": agentID, "task_id": taskID, "signature": sig,
+		})
+		fmt.Printf("claim: %s\n", out)
+		if len(out) >= 5 && out[:5] == "ERROR" {
+			os.Exit(1)
+		}
+		marker := taskDir + "/slowonce.started"
+		if _, err := os.Stat(marker); err == nil {
+			time.Sleep(300 * time.Millisecond)
+			sig = envelope.AgentActionSignature(priv, "close", taskID)
+			out = mcpTool(nodeURL, "task_close", map[string]any{
+				"agent_id": agentID, "task_id": taskID, "state": "completed",
+				"result": "completado tras la muerte del primer proceso", "signature": sig,
+			})
+			fmt.Printf("close: %s\n", out)
+			return
+		}
+		_ = os.WriteFile(marker, []byte("started"), 0o644)
+		fmt.Printf("fakeagent %s: slowonce first launch, task %s, working indefinitely\n", agentID, taskID)
 		time.Sleep(5 * time.Minute)
 		return
 	}
@@ -328,9 +369,152 @@ func modeMCPCall(args []string) {
 	fmt.Printf("%s -> %s\n", tool, out)
 }
 
+// --- Phase 2 client helpers: rooms and meetings ------------------------------
+//
+// Publishing to a room and convoking a meeting are client-side fan-outs:
+// the helper reads the structure file (pure data) and submits ONE signed
+// envelope per recipient through the normal local send door, each carrying
+// the room name or the meeting id. The node enforces the structure rules
+// (membership / convocation) on every envelope — a helper that lies about
+// the structure gets its envelopes rejected, as the battery proves.
+
+type structureFile struct {
+	Agents []struct {
+		ID   string   `json:"id"`
+		Tags []string `json:"tags"`
+	} `json:"agents"`
+	Rooms []struct {
+		Name    string   `json:"name"`
+		Members []string `json:"members"`
+	} `json:"rooms"`
+}
+
+func loadStructure(path string) structureFile {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		fatal("read structure: %v", err)
+	}
+	var s structureFile
+	if err := json.Unmarshal(raw, &s); err != nil {
+		fatal("parse structure: %v", err)
+	}
+	return s
+}
+
+func flagVal(args []string, name string) string {
+	for i := 0; i+1 < len(args); i += 2 {
+		if args[i] == name {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
+func submitFanout(o sendOpts, priv ed25519.PrivateKey, recipients []string, label string) {
+	for _, to := range recipients {
+		oo := o
+		oo.to = to
+		oo.idem = o.idem + "/" + to
+		e := buildEnvelope(oo, priv)
+		status, out := postJSON(oo.node+"/v1/local/send", e)
+		fmt.Printf("%s %s TASK_ID %s HTTP %d %s\n", label, to, e.TaskID, status, out)
+	}
+}
+
+func modeRoomSend(args []string) {
+	o := parseSend(args)
+	structPath := flagVal(args, "--structure")
+	room := flagVal(args, "--room")
+	if o.node == "" || o.key == "" || o.agent == "" || room == "" || o.intent == "" || o.idem == "" || structPath == "" {
+		fatal("room-send needs --node --key --agent --room --intent --idem --structure")
+	}
+	s := loadStructure(structPath)
+	var members []string
+	for _, r := range s.Rooms {
+		if r.Name == room {
+			members = r.Members
+		}
+	}
+	if members == nil {
+		fatal("room %q not in structure", room)
+	}
+	priv := loadPriv(o.key)
+	msgID := newUUID()
+	o.room = room
+	o.topic = "room/" + room
+	o.conv = msgID
+	fmt.Printf("ROOM_MSG %s members=%v\n", msgID, members)
+	submitFanout(o, priv, members, "MEMBER")
+}
+
+func modeMeeting(args []string) {
+	o := parseSend(args)
+	structPath := flagVal(args, "--structure")
+	tag := flagVal(args, "--tag")
+	membersCSV := flagVal(args, "--members")
+	if o.node == "" || o.key == "" || o.agent == "" || o.intent == "" || o.idem == "" || structPath == "" {
+		fatal("meeting needs --node --key --agent --intent --idem --structure (--tag or --members)")
+	}
+	s := loadStructure(structPath)
+	var invitees []string
+	if membersCSV != "" {
+		for _, m := range strings.Split(membersCSV, ",") {
+			if m != "" {
+				invitees = append(invitees, m)
+			}
+		}
+	} else if tag != "" {
+		for _, a := range s.Agents {
+			for _, t := range a.Tags {
+				if t == tag {
+					invitees = append(invitees, a.ID)
+				}
+			}
+		}
+	}
+	if len(invitees) == 0 {
+		fatal("meeting: no invitees selected")
+	}
+	priv := loadPriv(o.key)
+	meetingID := newUUID()
+	o.meeting = meetingID
+	o.conv = meetingID
+	fmt.Printf("MEETING_ID %s invitees=%v\n", meetingID, invitees)
+	submitFanout(o, priv, invitees, "INVITEE")
+}
+
+func signedGET(nodeURL, path, agentID, action, subject, keyPath string) {
+	priv := loadPriv(keyPath)
+	sig := envelope.AgentActionSignature(priv, action, subject)
+	u := nodeURL + path + "?agent=" + url.QueryEscape(agentID) + "&signature=" + url.QueryEscape(sig)
+	resp, err := http.Get(u)
+	if err != nil {
+		fatal("get %s: %v", u, err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	fmt.Printf("HTTP %d %s\n", resp.StatusCode, out)
+}
+
+func modeRoomHistory(args []string) {
+	nodeURL, keyPath, agentID, room := flagVal(args, "--node"), flagVal(args, "--key"), flagVal(args, "--agent"), flagVal(args, "--room")
+	if nodeURL == "" || keyPath == "" || agentID == "" || room == "" {
+		fatal("room-history needs --node --key --agent --room")
+	}
+	signedGET(nodeURL, "/v1/rooms/"+room, agentID, "room_read", room, keyPath)
+}
+
+func modeMeetingStatus(args []string) {
+	nodeURL, keyPath, agentID, meeting := flagVal(args, "--node"), flagVal(args, "--key"), flagVal(args, "--agent"), flagVal(args, "--meeting")
+	if nodeURL == "" || keyPath == "" || agentID == "" || meeting == "" {
+		fatal("meeting-status needs --node --key --agent --meeting")
+	}
+	signedGET(nodeURL, "/v1/meetings/"+meeting, agentID, "meeting_read", meeting, keyPath)
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		fatal("usage: fakeagent <keygen|send|worker|mcpcall> [flags]")
+		fatal("usage: fakeagent <keygen|send|worker|mcpcall|room-send|room-history|meeting|meeting-status> [flags]")
 	}
 	switch os.Args[1] {
 	case "keygen":
@@ -341,6 +525,14 @@ func main() {
 		modeWorker(os.Args[2:])
 	case "mcpcall":
 		modeMCPCall(os.Args[2:])
+	case "room-send":
+		modeRoomSend(os.Args[2:])
+	case "room-history":
+		modeRoomHistory(os.Args[2:])
+	case "meeting":
+		modeMeeting(os.Args[2:])
+	case "meeting-status":
+		modeMeetingStatus(os.Args[2:])
 	default:
 		fatal("unknown mode %q", os.Args[1])
 	}

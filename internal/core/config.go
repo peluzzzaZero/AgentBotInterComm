@@ -54,7 +54,8 @@ type Config struct {
 	Agents          []AgentReg                     `json:"agents"`
 	Intents         map[string]IntentDef           `json:"intents"`
 	Permissions     []Permission                   `json:"permissions"`
-	Templates       map[string]map[string]Template `json:"templates"` // agentID -> intent -> template
+	StructureFile   string                         `json:"structure_file,omitempty"` // Phase 2: rooms/meetings data
+	Templates       map[string]map[string]Template `json:"templates"`                // agentID -> intent -> template
 	ClaimWindowSec  int                            `json:"claim_window_seconds"`
 	LeaseSec        int                            `json:"lease_seconds"`
 	MaxWakeAttempts int                            `json:"max_wake_attempts"`

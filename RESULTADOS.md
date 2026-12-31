@@ -71,7 +71,7 @@ Correspondencia con la batería de la SPEC §8.2: S2 = §8.2.4 (duplicado delibe
 ## Qué NO cubre este tramo (siguiente tramo)
 
 - **§8.2.1** (semana real de uso con ≥90 % a estado terminal): es una prueba de duración, no ejecutable en este tramo; el despliegue queda listo para correrla.
-- **§8.2.3** (matar el proceso a mitad de `working`): el mecanismo está implementado (reserva caducada → reencolar o `failed` según `retry_safe`) pero la batería de este tramo cubre el caso hermano pedido (proceso que nunca reclama, S4); queda añadir el escenario de muerte a mitad de tarea.
+- **§8.2.3** (matar el proceso a mitad de `working`): el mecanismo está implementado (reserva caducada → reencolar o `failed` según `retry_safe`) pero la batería de este tramo cubre el caso hermano pedido (proceso que nunca reclama, S4); queda añadir el escenario de muerte a mitad de tarea. **Cubierto en la Fase 2 mínima: escenario S11 (ver la sección al final de este documento).**
 - El agente N1 pasivo de §8.1 está declarado en el registro de las pruebas (`dario`, usado en S5b) pero no hay aún un recorrido de recogida manual completo.
 - Pasarela A2A (solo se usa su semántica de estados, como manda la SPEC), esquema OpenAPI publicado como fichero, instalación como servicio (systemd/launchd), sandbox por plantilla (directorio acotado sí; límites de red/recursos no), freno de cadenas y revocación de identidades con propagación: fuera del alcance de este tramo, en la SPEC para los siguientes.
 - La puerta MCP es un subconjunto mínimo hecho a mano (initialize/tools), no el SDK oficial; cumple el contrato de reclamo pero no aspira a conformidad MCP completa.
@@ -84,4 +84,96 @@ cd agentbotintercomm-build
 go build -o bin/agentnode ./cmd/agentnode
 go build -o bin/fakeagent ./cmd/fakeagent
 python3 tests/run_battery.py   # genera claves/configs inventados en tests/run/
+python3 tests/run_real.py codex  # prueba de uso real con un CLI instalado
 ```
+
+---
+
+# Fase 2 mínima — estructuras configurables, salas y reuniones (2026-12-31)
+
+Alcance: el mínimo suficiente de `docs/ESTRUCTURAS-SALAS-REUNIONES.md`
+sobre el núcleo de la Fase 1, sin tocar ninguna regla del núcleo (quien
+envía solo solicita, quien recibe decide, ningún mensaje transporta
+código). Todos los agentes, datos y encargos siguen siendo inventados
+(`ana`, `beto`, `caro`, `dario`, `elias`).
+
+## Qué se ha construido
+
+| Pieza | Implementación |
+|---|---|
+| Fichero de estructura | `internal/core/structure.go`: JSON con la librería estándar — agentes (id, nodo, capacidades, etiquetas de interés), salas (nombre + miembros), relaciones (`coordina-a`, `puede-convocar-a`) y dueños de nodo. Es **dato**: la topología (plana, árbol, malla) cambia sin tocar el programa. El nodo lo carga con `structure_file` en su config |
+| Salas (§3) | Publicar = fan-out del cliente: un sobre firmado por miembro, cada uno con el nombre de la sala en el sobre (`room`), entregado por la puerta normal — cada copia tiene su acuse de custodia y pasa por despertar/reclamo/cierre como cualquier tarea. El nodo **exige** en origen y en destino que emisor y destinatario sean miembros; si no, rechaza (403), guarda la fila como `rejected` y lo registra. El historial de la sala (`GET /v1/rooms/{nombre}`, lectura firmada, solo miembros) se reconstruye de las tareas del buzón local: **sin tablas nuevas**. La copia del propio publicante es su registro en la sala y queda `queued` si no tiene plantilla |
+| Reuniones (§4) | Una reunión es un `meeting_id` compartido por las tareas de los convocados, seleccionados por lista explícita o por **etiqueta de interés**. El nodo exige por sobre la relación `puede-convocar-a` o que el convocante sea el dueño de su nodo. Cada convocado pasa por el despertar y el reclamo normales. El resultado (`GET /v1/meetings/{id}`, lectura firmada, solo participantes) se calcula del buzón y sus eventos: quien no reclamó en su ventana queda **`absent`** — registrado, nunca sustituido en silencio |
+| Vista de conjunto (§5) | `GET /v1/structure`: agentes de la estructura con nodo, capacidades, etiquetas y estado (`working`/`awaiting-human` desde el buzón; `idle` si su nodo responde; `offline` si no responde), más salas, relaciones y dueños. Solo lectura |
+| Muerte a mitad de `working` (SPEC §8.2.3) | Cubierta por S11. Al caducar la reserva, el watchdog ahora también limpia el registro de lanzamiento del proceso presunto muerto, para que el re-despertar no lo confunda con un proceso que nunca reclamó |
+
+El sobre gana dos campos opcionales firmados (`room`, `meeting_id`); los
+sobres que no los usan no cambian de comportamiento.
+
+## Batería extendida — corrida final sobre el código entregado
+
+`tests/run_battery.py` crece a 11 escenarios (los 7 de la Fase 1 intactos
+más S8–S11). Salida literal completa: `logs/battery-raw.log`.
+
+```
+[PASS] S1 recorrido completo con tres acuses y respuesta
+       B=completed A=completed acuses_B=['claim', 'close', 'custody'] lanzamientos=1 respuestas_en_A=1
+[PASS] S2 duplicado deliberado: un solo encargo y un solo lanzamiento
+       respuestas=[(200, True), (200, True)] filas_en_B=1 lanzamientos=1
+[PASS] S3 desconexión y reentrega sin pérdida ni duplicado
+       ausente_con_B_apagado=True estado_en_A=submitted B=completed A=completed filas=1 lanzamientos=1
+[PASS] S4 proceso sin reclamo: vuelve a cola, queda registrado, y al agotar intentos cierra failed
+       evento=[('wake_failed_no_claim', 'attempt 1: process did not claim within 4s; task returned to queue')] B=failed intentos=2 A=failed acuses_reclamo=0
+[PASS] S5 negativos de seguridad: sin permiso / sin wake / solo-local remoto
+       (a) B=rejected (b) B=queued lanzamientos=0 (c) origen: HTTP 403 {"result":"classification violation: solo-local to remote node","task_id":"557f4396-539f-4e4c-925c-8313ddb62f18"}
+[PASS] S6 firma inválida rechazada y registrada
+       HTTP=401 tarea_creada=False eventos=[('rejected', 'invalid signature')]
+[PASS] S7 puerta humana: awaiting-human, sin lanzamiento, ningún agente lo mueve
+       B=awaiting-human lanzamientos=0 claim=task_claim -> ERROR: task is at the human gate; no agent may move it close=task_close -> ERROR: task is at the human gate; no agent may move it
+[PASS] S8 sala: el mensaje llega a los 3 buzones con acuse de custodia (+ vista de conjunto)
+       miembros=['ana', 'beto', 'caro'] custodia={'ana': True, 'beto': True, 'caro': True} beto=completed caro=completed ana=queued historial_A=3 historial_B=2 roster=['ana', 'beto', 'caro', 'dario', 'elias']
+[PASS] S9 reunión por etiqueta: solo los de la etiqueta, ausente registrado
+       convocados=['beto', 'caro'] dario_tareas_reunion=0 beto=completed caro=failed asistencia={'beto': 'attended', 'caro': 'absent'}
+[PASS] S10 no-miembro: no puede publicar ni leer la sala (rechazado y registrado)
+       publicar: HTTP 403 {"result":"structure violation: sender dario is not a member of room avisos","task_id":"6a08e48b-3e85-4dba-932d-e4b602c40aff"} fila=[('rejected',)] eventos_rechazo=1 leer: HTTP 403 {"error":"agent is not a member of room avisos"} denegaciones_lectura=1
+[PASS] S11 muerto a mitad de working: reserva caduca, reencola, otro proceso cierra una sola vez
+       pid_muerto=10693 B=completed A=completed reencolados=1 lanzamientos=2 acuses_cierre=1
+
+RESUMEN: 11/11 escenarios en PASS
+```
+
+## Prueba de uso real en esta máquina (2026-12-31)
+
+Dos nodos locales (`tests/run_real.py`); la plantilla fija del nodo B
+lanza `tests/realcli_adapter.py`, que reclama la tarea por la puerta MCP
+y ejecuta un **CLI real instalado** con el payload como prompt; el CLI
+responde y el adaptador cierra con su respuesta. Tarea inventada e inocua:
+«Calcula 17 + 25 y responde solo con el numero».
+
+```
+send: HTTP 202 {"result":"queued in outbox for node nodo-b","task_id":"3e736693-e259-47d1-a9a9-fcacf96e915b"}
+B=completed A=completed acuses_B=['claim', 'close', 'custody']
+acuse de cierre: state=completed result='el CLI real (codex) respondio: 42'
+2026-12-31T00:31:25.818109569Z | emisor | custody | persisted as queued
+2026-12-31T00:31:26.102998719Z | waker | launched | pid=9945 program=/usr/bin/python3
+2026-12-31T00:31:26.139322116Z | cli | claimed | lease until 2026-12-31T00:36:26Z
+2026-12-31T00:31:34.221176003Z | cli | closed | completed result=el CLI real (codex) respondio: 42
+[PASS] uso real: nodo despierta al CLI real codex, ida y vuelta con tres acuses
+```
+
+Salida literal (incluye la salida cruda del CLI; solo se redactan antes de
+publicar la línea de modelo y el id de sesión del propio CLI):
+`logs/real-cli.log`.
+El adaptador es el patrón de borde previsto en la SPEC: el CLI hace el
+trabajo; el adaptador habla el protocolo (reclamo/cierre firmados).
+
+## Qué sigue fuera (sin cambios respecto a la Fase 1)
+
+- La semana real de uso de la SPEC §8.2.1 (prueba de duración): el
+  despliegue queda listo para correrla.
+- Federación entre estructuras de organizaciones distintas, salas con
+  humanos más allá del convocante y la puerta humana, pasarela A2A,
+  OpenAPI como fichero, instalación como servicio, sandbox de red/recursos
+  por plantilla, freno de cadenas y revocación propagada: fuera de esta
+  fase mínima, en la SPEC para los siguientes tramos.
+- El recorrido completo de recogida manual del agente N1 pasivo.

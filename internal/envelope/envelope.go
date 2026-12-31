@@ -46,6 +46,8 @@ type Envelope struct {
 	Seq            int    `json:"seq"`
 	InReplyTo      string `json:"in_reply_to,omitempty"`
 	Payload        string `json:"payload"`
+	Room           string `json:"room,omitempty"`       // room this task belongs to (Phase 2)
+	MeetingID      string `json:"meeting_id,omitempty"` // meeting this task belongs to (Phase 2)
 	Classification string `json:"classification"`
 	CreatedAt      string `json:"created_at"` // RFC3339 UTC
 	ExpiresAt      string `json:"expires_at"` // RFC3339 UTC
@@ -64,7 +66,7 @@ func (e *Envelope) Canonical() []byte {
 		"aic-envelope-v1",
 		e.TaskID, e.IdempotencyKey, e.From, e.To, e.Intent, e.Topic,
 		e.ConversationID, fmt.Sprint(e.Seq), e.InReplyTo,
-		e.PayloadHash(), e.Classification, e.CreatedAt, e.ExpiresAt,
+		e.PayloadHash(), e.Room, e.MeetingID, e.Classification, e.CreatedAt, e.ExpiresAt,
 	}
 	return []byte(strings.Join(parts, "\n"))
 }

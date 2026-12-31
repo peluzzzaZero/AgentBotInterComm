@@ -12,10 +12,19 @@ Escenarios:
      permiso wake teniendo solo enqueue, solo-local hacia nodo remoto
   S6 firma inválida rechazada (SPEC §8.2.5)
   S7 puerta humana inmovible por agentes (SPEC §8.2.6, §5.5)
+  S8 sala: un mensaje publicado llega al buzón de cada miembro con acuse
+     (Fase 2, docs/ESTRUCTURAS-SALAS-REUNIONES.md §3) + vista de conjunto
+  S9 reunión convocada por etiqueta: solo se despierta a los agentes con
+     esa etiqueta; quien no reclama queda registrado como ausente (§4)
+  S10 negativo de sala: un no-miembro no puede publicar ni leer la sala (§3)
+  S11 proceso muerto a mitad de working: la reserva caduca, la tarea vuelve
+     a la cola y otro proceso la reclama y la cierra una sola vez
+     (SPEC §8.2.3)
 """
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -138,18 +147,22 @@ def main():
     beto_key, beto_pub = keygen("beto")
     caro_key, caro_pub = keygen("caro")
     dario_key, dario_pub = keygen("dario")
+    elias_key, elias_pub = keygen("elias")
 
     agents = [
         {"id": "ana", "pubkey": ana_pub, "home": "nodo-a", "level": "N3", "slots": 2},
         {"id": "beto", "pubkey": beto_pub, "home": "nodo-b", "level": "N3", "slots": 1},
         {"id": "caro", "pubkey": caro_pub, "home": "nodo-b", "level": "N3", "slots": 1},
         {"id": "dario", "pubkey": dario_pub, "home": "nodo-b", "level": "N1", "slots": 1},
+        {"id": "elias", "pubkey": elias_pub, "home": "nodo-b", "level": "N3", "slots": 1},
     ]
     intents = {
         "analizar": {"class": "normal", "retry_safe": True},
         "informar": {"class": "normal", "retry_safe": False},
         "borrar_cosas": {"class": "normal", "retry_safe": False},
         "gastar_dinero": {"class": "human", "retry_safe": False},
+        "aviso": {"class": "normal", "retry_safe": True},
+        "tarea_lenta": {"class": "normal", "retry_safe": True},
     }
     permissions = [
         {"from": "ana", "to": "beto", "intent": "analizar", "topic": "*", "enqueue": True, "wake": True},
@@ -157,13 +170,42 @@ def main():
         {"from": "ana", "to": "caro", "intent": "analizar", "topic": "*", "enqueue": True, "wake": True},
         {"from": "ana", "to": "dario", "intent": "analizar", "topic": "*", "enqueue": True, "wake": False},
         {"from": "ana", "to": "beto", "intent": "gastar_dinero", "topic": "*", "enqueue": True, "wake": True},
+        # Fase 2: publicación en la sala "avisos" (fan-out por miembro)
+        {"from": "ana", "to": "ana", "intent": "aviso", "topic": "*", "enqueue": True, "wake": False},
+        {"from": "ana", "to": "beto", "intent": "aviso", "topic": "*", "enqueue": True, "wake": True},
+        {"from": "ana", "to": "caro", "intent": "aviso", "topic": "*", "enqueue": True, "wake": True},
+        # S11: tarea larga con muerte a mitad de working
+        {"from": "ana", "to": "elias", "intent": "tarea_lenta", "topic": "*", "enqueue": True, "wake": True},
         # ana->beto borrar_cosas: deliberately NO permission row
     ]
+    # Fase 2: la estructura es un fichero de datos compartido por los nodos.
+    structure = {
+        "agents": [
+            {"id": "ana", "node": "nodo-a", "capabilities": ["coordinar", "analizar"], "tags": ["coordinacion"]},
+            {"id": "beto", "node": "nodo-b", "capabilities": ["analizar"], "tags": ["red"]},
+            {"id": "caro", "node": "nodo-b", "capabilities": ["analizar"], "tags": ["red", "datos"]},
+            {"id": "dario", "node": "nodo-b", "capabilities": [], "tags": ["datos"]},
+            {"id": "elias", "node": "nodo-b", "capabilities": ["tarea_lenta"], "tags": ["infra"]},
+        ],
+        "rooms": [
+            {"name": "avisos", "members": ["ana", "beto", "caro"]},
+        ],
+        "relations": [
+            {"from": "ana", "type": "coordina-a", "to": "beto"},
+            {"from": "ana", "type": "coordina-a", "to": "caro"},
+            {"from": "ana", "type": "puede-convocar-a", "to": "beto"},
+            {"from": "ana", "type": "puede-convocar-a", "to": "caro"},
+        ],
+        "owners": {"nodo-a": "ana", "nodo-b": "beto"},
+    }
+    struct_path = os.path.join(RUN, "structure.json")
+    json.dump(structure, open(struct_path, "w"), indent=1)
     base = {
         "agents": agents, "intents": intents, "permissions": permissions,
         "peers": {"nodo-a": A_URL, "nodo-b": B_URL},
         "node_pubkeys": {"nodo-a": nodea_pub, "nodo-b": nodeb_pub},
         "claim_window_seconds": 4, "lease_seconds": 8, "max_wake_attempts": 2,
+        "structure_file": struct_path,
     }
     cfg_a = dict(base, node_id="nodo-a", listen="127.0.0.1:18081",
                  db_path=os.path.join(RUN, "a", "mailbox.db"),
@@ -175,9 +217,15 @@ def main():
                  templates={
                      "beto": {"analizar": {"program": FAKE, "args": [
                          "worker", "--key", beto_key, "--mode", "good",
-                         "--reply", "respuesta inventada de beto"]}},
+                         "--reply", "respuesta inventada de beto"]},
+                              "aviso": {"program": FAKE, "args": [
+                         "worker", "--key", beto_key, "--mode", "good"]}},
                      "caro": {"analizar": {"program": FAKE, "args": [
-                         "worker", "--key", caro_key, "--mode", "silent"]}},
+                         "worker", "--key", caro_key, "--mode", "silent"]},
+                              "aviso": {"program": FAKE, "args": [
+                         "worker", "--key", caro_key, "--mode", "good"]}},
+                     "elias": {"tarea_lenta": {"program": FAKE, "args": [
+                         "worker", "--key", elias_key, "--mode", "slowonce"]}},
                  })
     cfg_a_path = os.path.join(RUN, "node-a.json")
     cfg_b_path = os.path.join(RUN, "node-b.json")
@@ -304,6 +352,113 @@ def main():
               and "ERROR" in r_claim.stdout and "ERROR" in r_close.stdout)
         record("S7 puerta humana: awaiting-human, sin lanzamiento, ningún agente lo mueve", ok,
                f"B={tb7 and tb7['state']} lanzamientos={launches7} claim={r_claim.stdout.strip()} close={r_close.stdout.strip()}")
+
+        # ---------- S8: room fan-out with custody acks + roster view ----------
+        r8 = sh([FAKE, "room-send", "--node", A_URL, "--key", ana_key, "--agent", "ana",
+                 "--room", "avisos", "--intent", "aviso", "--idem", "s8-001",
+                 "--payload", "aviso inventado para toda la sala", "--structure", struct_path])
+        room_tasks = {}
+        for line in r8.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[0] == "MEMBER":
+                room_tasks[parts[1]] = parts[3]
+        tb8_beto = wait_task(B_URL, room_tasks.get("beto", ""), {"completed"}, timeout=30)
+        tb8_caro = wait_task(B_URL, room_tasks.get("caro", ""), {"completed"}, timeout=30)
+        ta8_ana = get_task(A_URL, room_tasks.get("ana", ""))
+        def custody(url, tid):
+            t = get_task(url, tid) or {}
+            return any(a["kind"] == "custody" for a in t.get("acks", []))
+        cust = {m: custody(A_URL if m == "ana" else B_URL, tid) for m, tid in room_tasks.items()}
+        # Room history, read signed by a member: A holds the 3 copies
+        # (1 received + 2 origin), B holds the 2 delivered copies.
+        rh_a = sh([FAKE, "room-history", "--node", A_URL, "--key", ana_key, "--agent", "ana", "--room", "avisos"])
+        rh_b = sh([FAKE, "room-history", "--node", B_URL, "--key", beto_key, "--agent", "beto", "--room", "avisos"])
+        hist_a = json.loads(rh_a.stdout.split(" ", 2)[2]) if rh_a.stdout.startswith("HTTP 200") else {}
+        hist_b = json.loads(rh_b.stdout.split(" ", 2)[2]) if rh_b.stdout.startswith("HTTP 200") else {}
+        # Roster view (vista de conjunto): all structure agents listed.
+        st_roster, roster = http("GET", A_URL + "/v1/structure")
+        roster_ids = sorted(a["id"] for a in roster.get("agents", []))
+        ok = (sorted(room_tasks) == ["ana", "beto", "caro"] and all(cust.values())
+              and tb8_beto and tb8_beto["state"] == "completed"
+              and tb8_caro and tb8_caro["state"] == "completed"
+              and ta8_ana and ta8_ana["state"] == "queued"
+              and len(hist_a.get("messages", [])) == 3 and len(hist_b.get("messages", [])) == 2
+              and st_roster == 200 and roster_ids == ["ana", "beto", "caro", "dario", "elias"])
+        record("S8 sala: el mensaje llega a los 3 buzones con acuse de custodia (+ vista de conjunto)", ok,
+               f"miembros={sorted(room_tasks)} custodia={cust} beto={tb8_beto and tb8_beto['state']} caro={tb8_caro and tb8_caro['state']} ana={ta8_ana and ta8_ana['state']} historial_A={len(hist_a.get('messages', []))} historial_B={len(hist_b.get('messages', []))} roster={roster_ids}")
+
+        # ---------- S9: meeting convoked by tag ----------
+        r9 = sh([FAKE, "meeting", "--node", A_URL, "--key", ana_key, "--agent", "ana",
+                 "--intent", "analizar", "--idem", "s9-001", "--tag", "red",
+                 "--payload", "reunion inventada del equipo de red", "--structure", struct_path])
+        meeting_id = None
+        invitee_tasks = {}
+        for line in r9.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == "MEETING_ID":
+                meeting_id = parts[1]
+            if len(parts) >= 4 and parts[0] == "INVITEE":
+                invitee_tasks[parts[1]] = parts[3]
+        tb9 = wait_task(B_URL, invitee_tasks.get("beto", ""), {"completed"}, timeout=30)
+        tc9 = wait_task(B_URL, invitee_tasks.get("caro", ""), {"failed"}, timeout=45)
+        # El resultado de la reunión se calcula sobre el buzón del convocante:
+        # hay que esperar a que los acuses de cierre sincronicen hasta A.
+        wait_task(A_URL, invitee_tasks.get("beto", ""), {"completed"}, timeout=30)
+        wait_task(A_URL, invitee_tasks.get("caro", ""), {"failed"}, timeout=30)
+        dario_meeting = db_query(db_a, "SELECT COUNT(*) FROM tasks WHERE to_agent='dario' AND envelope_json LIKE ?",
+                                 ("%" + (meeting_id or "---") + "%",))[0][0]
+        ms = sh([FAKE, "meeting-status", "--node", A_URL, "--key", ana_key, "--agent", "ana",
+                 "--meeting", meeting_id or ""])
+        mres = json.loads(ms.stdout.split(" ", 2)[2]) if ms.stdout.startswith("HTTP 200") else {}
+        att = {i["agent"]: i["attendance"] for i in mres.get("invitees", [])}
+        ok = (sorted(invitee_tasks) == ["beto", "caro"] and dario_meeting == 0
+              and tb9 and tb9["state"] == "completed" and tc9 and tc9["state"] == "failed"
+              and att.get("beto") == "attended" and att.get("caro") == "absent")
+        record("S9 reunión por etiqueta: solo los de la etiqueta, ausente registrado", ok,
+               f"convocados={sorted(invitee_tasks)} dario_tareas_reunion={dario_meeting} beto={tb9 and tb9['state']} caro={tc9 and tc9['state']} asistencia={att}")
+
+        # ---------- S10: non-member cannot publish or read the room ----------
+        r10 = sh([FAKE, "send", "--node", B_URL, "--key", dario_key, "--agent", "dario",
+                  "--to", "beto", "--intent", "aviso", "--idem", "s10-001",
+                  "--payload", "intruso en la sala", "--room", "avisos"])
+        t10 = None
+        for line in r10.stdout.splitlines():
+            if line.startswith("TASK_ID "):
+                t10 = line.split()[1]
+        row10 = db_query(db_b, "SELECT state FROM tasks WHERE task_id=?", (t10,))
+        ev10 = db_query(db_b, "SELECT COUNT(*) FROM events WHERE task_id=? AND event='rejected' AND detail LIKE '%not a member%'", (t10,))[0][0]
+        rh10 = sh([FAKE, "room-history", "--node", B_URL, "--key", dario_key, "--agent", "dario", "--room", "avisos"])
+        denied10 = db_query(db_b, "SELECT COUNT(*) FROM events WHERE event='room_read_denied'")[0][0]
+        ok = ("HTTP 403" in r10.stdout and row10 and row10[0][0] == "rejected" and ev10 == 1
+              and rh10.stdout.startswith("HTTP 403") and denied10 >= 1)
+        record("S10 no-miembro: no puede publicar ni leer la sala (rechazado y registrado)", ok,
+               f"publicar: {r10.stdout.splitlines()[0] if r10.stdout else ''} fila={row10} eventos_rechazo={ev10} leer: {rh10.stdout.splitlines()[0] if rh10.stdout else ''} denegaciones_lectura={denied10}")
+
+        # ---------- S11: killed mid-working -> lease expires -> reclaimed, one close ----------
+        out, t11 = send(ana_key, "ana", "elias", "tarea_lenta", "s11-001",
+                        payload="tarea larga inventada que muere a mitad")
+        pid11 = 0
+        deadline = time.time() + 25
+        while time.time() < deadline:
+            t = get_task(B_URL, t11) or {}
+            rows = db_query(db_b, "SELECT launched_pid FROM tasks WHERE task_id=?", (t11,))
+            if t.get("state") == "working" and rows and rows[0][0]:
+                pid11 = rows[0][0]
+                break
+            time.sleep(0.4)
+        killed = False
+        if pid11:
+            os.kill(pid11, signal.SIGKILL)
+            killed = True
+        tb11 = wait_task(B_URL, t11, {"completed"}, timeout=70)
+        ta11 = wait_task(A_URL, t11, {"completed"}, timeout=30)
+        requeue11 = db_query(db_b, "SELECT COUNT(*) FROM events WHERE task_id=? AND event='lease_expired_requeued'", (t11,))[0][0]
+        launches11 = db_query(db_b, "SELECT COUNT(*) FROM events WHERE task_id=? AND event='launched'", (t11,))[0][0]
+        close11 = db_query(db_b, "SELECT COUNT(*) FROM acks WHERE task_id=? AND kind='close'", (t11,))[0][0]
+        ok = (killed and tb11 and tb11["state"] == "completed" and ta11 and ta11["state"] == "completed"
+              and requeue11 >= 1 and launches11 == 2 and close11 == 1)
+        record("S11 muerto a mitad de working: reserva caduca, reencola, otro proceso cierra una sola vez", ok,
+               f"pid_muerto={pid11} B={tb11 and tb11['state']} A={ta11 and ta11['state']} reencolados={requeue11} lanzamientos={launches11} acuses_cierre={close11}")
     finally:
         for p in (pa, pb):
             try:

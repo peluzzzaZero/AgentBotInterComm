@@ -7,10 +7,18 @@
 [PASS] S4 proceso sin reclamo: vuelve a cola, queda registrado, y al agotar intentos cierra failed
        evento=[('wake_failed_no_claim', 'attempt 1: process did not claim within 4s; task returned to queue')] B=failed intentos=2 A=failed acuses_reclamo=0
 [PASS] S5 negativos de seguridad: sin permiso / sin wake / solo-local remoto
-       (a) B=rejected (b) B=queued lanzamientos=0 (c) origen: HTTP 403 {"result":"classification violation: solo-local to remote node","task_id":"eba0201e-fc4d-46b5-b34d-b0e10596f63a"}
+       (a) B=rejected (b) B=queued lanzamientos=0 (c) origen: HTTP 403 {"result":"classification violation: solo-local to remote node","task_id":"557f4396-539f-4e4c-925c-8313ddb62f18"}
 [PASS] S6 firma inválida rechazada y registrada
        HTTP=401 tarea_creada=False eventos=[('rejected', 'invalid signature')]
 [PASS] S7 puerta humana: awaiting-human, sin lanzamiento, ningún agente lo mueve
        B=awaiting-human lanzamientos=0 claim=task_claim -> ERROR: task is at the human gate; no agent may move it close=task_close -> ERROR: task is at the human gate; no agent may move it
+[PASS] S8 sala: el mensaje llega a los 3 buzones con acuse de custodia (+ vista de conjunto)
+       miembros=['ana', 'beto', 'caro'] custodia={'ana': True, 'beto': True, 'caro': True} beto=completed caro=completed ana=queued historial_A=3 historial_B=2 roster=['ana', 'beto', 'caro', 'dario', 'elias']
+[PASS] S9 reunión por etiqueta: solo los de la etiqueta, ausente registrado
+       convocados=['beto', 'caro'] dario_tareas_reunion=0 beto=completed caro=failed asistencia={'beto': 'attended', 'caro': 'absent'}
+[PASS] S10 no-miembro: no puede publicar ni leer la sala (rechazado y registrado)
+       publicar: HTTP 403 {"result":"structure violation: sender dario is not a member of room avisos","task_id":"6a08e48b-3e85-4dba-932d-e4b602c40aff"} fila=[('rejected',)] eventos_rechazo=1 leer: HTTP 403 {"error":"agent is not a member of room avisos"} denegaciones_lectura=1
+[PASS] S11 muerto a mitad de working: reserva caduca, reencola, otro proceso cierra una sola vez
+       pid_muerto=10693 B=completed A=completed reencolados=1 lanzamientos=2 acuses_cierre=1
 
-RESUMEN: 7/7 escenarios en PASS
+RESUMEN: 11/11 escenarios en PASS

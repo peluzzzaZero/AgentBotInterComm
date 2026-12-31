@@ -209,6 +209,34 @@ func (s *Store) ListTasksByState(state string) ([]*TaskRow, error) {
 	return out, nil
 }
 
+// AllTasks returns every stored task (oldest first). Used by the Phase-2
+// views (room history, meeting status, roster), which filter in memory:
+// rooms and meetings are reconstructions over the mailbox, not new tables.
+func (s *Store) AllTasks() ([]*TaskRow, error) {
+	rows, err := s.db.Query(`SELECT task_id FROM tasks ORDER BY updated_at ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	var out []*TaskRow
+	for _, id := range ids {
+		tr, err := s.GetTask(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tr)
+	}
+	return out, nil
+}
+
 // Inbox returns queued tasks addressed to one agent.
 func (s *Store) Inbox(agentID string) ([]*TaskRow, error) {
 	rows, err := s.db.Query(

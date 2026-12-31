@@ -1,0 +1,46 @@
+nodos arriba: A=http://127.0.0.1:18091 B=http://127.0.0.1:18092; CLI real: codex (/home/hatch/.local/bin/codex)
+send: HTTP 202 {"result":"queued in outbox for node nodo-b","task_id":"3e736693-e259-47d1-a9a9-fcacf96e915b"}
+
+TASK_ID 3e736693-e259-47d1-a9a9-fcacf96e915b
+B=completed A=completed acuses_B=['claim', 'close', 'custody']
+acuse de cierre: state=completed result='el CLI real (codex) respondio: 42'
+--- eventos en B ---
+2026-12-31T00:31:25.818109569Z | emisor | custody | persisted as queued
+2026-12-31T00:31:26.102998719Z | waker | launched | pid=9945 program=/usr/bin/python3
+2026-12-31T00:31:26.139322116Z | cli | claimed | lease until 2026-12-31T00:36:26Z
+2026-12-31T00:31:34.221176003Z | cli | closed | completed result=el CLI real (codex) respondio: 42
+--- log del proceso despertado (adaptador + CLI real) ---
+[adapter] task 3e736693-e259-47d1-a9a9-fcacf96e915b agent cli cli codex
+[adapter] prompt: Calcula 17 + 25 y responde solo con el numero, sin ningun otro texto.
+[adapter] $ /home/hatch/workspace/agentbotintercomm-build/bin/fakeagent mcpcall --node http://127.0.0.1:18092 --key /home/hatch/workspace/agentbotintercomm-build/tests/realrun/keys/cli.key --agent cli --tool task_claim --task 3e736693-e259-47d1-a9a9-fcacf96e915b
+[adapter] > task_claim -> claimed
+[adapter] $ /home/hatch/.local/bin/codex exec --skip-git-repo-check Calcula 17 + 25 y responde solo con el numero, sin ningun otro texto.
+[adapter] > 42
+[adapter] > Reading additional input from stdin. Close stdin to start the turn.
+[adapter] > WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+[adapter] > - To review requests yourself, run this turn from the TUI.
+[adapter] > - To change the thread's saved reviewer, pass `--config 'approvals_reviewer="auto_review"'` to `codex exec resume`.
+[adapter] > - To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+[adapter] > OpenAI Codex v0.178.0
+[adapter] > --------
+[adapter] > workdir: /home/hatch/workspace/agentbotintercomm-build/tests/realrun/b/taskdirs/3e736693-e259-47d1-a9a9-fcacf96e915b
+[adapter] > model: <redactado antes de publicar>
+[adapter] > provider: openai
+[adapter] > approval: on-request
+[adapter] > sandbox: read-only
+[adapter] > reasoning effort: none
+[adapter] > reasoning summaries: none
+[adapter] > session id: <redactado antes de publicar>
+[adapter] > --------
+[adapter] > user
+[adapter] > Calcula 17 + 25 y responde solo con el numero, sin ningun otro texto.
+[adapter] > codex
+[adapter] > 42
+[adapter] > tokens used
+[adapter] > 3,133
+[adapter] answer extracted: 42
+[adapter] $ /home/hatch/workspace/agentbotintercomm-build/bin/fakeagent mcpcall --node http://127.0.0.1:18092 --key /home/hatch/workspace/agentbotintercomm-build/tests/realrun/keys/cli.key --agent cli --tool task_close --task 3e736693-e259-47d1-a9a9-fcacf96e915b --state completed --result el CLI real (codex) respondio: 42
+[adapter] > task_close -> closed
+[adapter] done
+
+[PASS] uso real: nodo despierta al CLI real codex, ida y vuelta con tres acuses

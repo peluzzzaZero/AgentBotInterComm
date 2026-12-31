@@ -27,6 +27,9 @@ func New(n *core.Node) *Server {
 	s.Mux.HandleFunc("/v1/local/send", s.handleLocalSend) // own agents submit work
 	s.Mux.HandleFunc("/v1/tasks/", s.handleTask)          // inspection: state, acks, events
 	s.Mux.HandleFunc("/v1/agents/", s.handleInbox)        // REST mirror of the agent door
+	s.Mux.HandleFunc("/v1/rooms/", s.handleRoom)          // Phase 2: room history (members only, signed)
+	s.Mux.HandleFunc("/v1/meetings/", s.handleMeeting)    // Phase 2: meeting result (participants only, signed)
+	s.Mux.HandleFunc("/v1/structure", s.handleStructure)  // Phase 2: roster view (read-only)
 	s.Mux.HandleFunc("/mcp", s.handleMCP)                 // local MCP door (§4)
 	s.Mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"node": n.Cfg.NodeID, "status": "ok"})
@@ -156,6 +159,51 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, 200, map[string]any{"agent": parts[2], "tasks": out})
+}
+
+// --- Phase 2 views -----------------------------------------------------------
+
+func (s *Server) handleRoom(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/v1/rooms/")
+	q := r.URL.Query()
+	status, msgs, msg := s.Node.RoomHistory(name, q.Get("agent"), q.Get("signature"))
+	if status != 200 {
+		writeJSON(w, status, map[string]string{"error": msg})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"room": name, "messages": msgs})
+}
+
+func (s *Server) handleMeeting(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/v1/meetings/")
+	q := r.URL.Query()
+	status, res, msg := s.Node.MeetingStatus(id, q.Get("agent"), q.Get("signature"))
+	if status != 200 {
+		writeJSON(w, status, map[string]string{"error": msg})
+		return
+	}
+	writeJSON(w, 200, res)
+}
+
+func (s *Server) handleStructure(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	status, view, msg := s.Node.RosterView()
+	if status != 200 {
+		writeJSON(w, status, map[string]string{"error": msg})
+		return
+	}
+	writeJSON(w, 200, view)
 }
 
 // --- MCP door (minimal JSON-RPC subset, SPEC §4) ------------------------------

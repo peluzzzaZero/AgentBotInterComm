@@ -25,6 +25,7 @@ import (
 type Node struct {
 	Cfg     *Config
 	Store   *store.Store
+	Struct  *Structure // Phase 2 data (rooms/meetings); nil disables both
 	Priv    ed25519.PrivateKey
 	Pub     ed25519.PublicKey
 	client  *http.Client
@@ -49,8 +50,12 @@ func New(cfg *Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	structure, err := LoadStructure(cfg.StructureFile)
+	if err != nil {
+		return nil, err
+	}
 	return &Node{
-		Cfg: cfg, Store: st, Priv: priv, Pub: pub,
+		Cfg: cfg, Store: st, Struct: structure, Priv: priv, Pub: pub,
 		client:  &http.Client{Timeout: 5 * time.Second},
 		procs:   map[string]*exec.Cmd{},
 		stopped: make(chan struct{}),
@@ -130,6 +135,46 @@ func (n *Node) destNodeOf(e *envelope.Envelope) string {
 	return ""
 }
 
+// structureViolation checks the Phase-2 rules for an envelope that names a
+// room or a meeting (docs/ESTRUCTURAS-SALAS-REUNIONES.md §3–§4). It returns
+// "" when the envelope may proceed, or the rejection reason. Envelopes
+// without room/meeting always pass. The checks fail closed: with no
+// structure loaded, rooms and meetings do not exist.
+//   - Room: sender AND recipient must be members of the room.
+//   - Meeting: the sender must hold a "puede-convocar-a" relation over the
+//     recipient, or be the owner of its own home node.
+func (n *Node) structureViolation(e *envelope.Envelope) string {
+	if e.Room == "" && e.MeetingID == "" {
+		return ""
+	}
+	if n.Struct == nil {
+		return "no structure configured on this node"
+	}
+	if e.Room != "" {
+		if _, ok := n.Struct.Room(e.Room); !ok {
+			return "unknown room " + e.Room
+		}
+		if !n.Struct.IsMember(e.Room, e.From) {
+			return "sender " + e.From + " is not a member of room " + e.Room
+		}
+		if !n.Struct.IsMember(e.Room, e.To) {
+			return "recipient " + e.To + " is not a member of room " + e.Room
+		}
+	}
+	if e.MeetingID != "" {
+		if !n.Struct.CanConvoke(e.From, e.To) {
+			home := ""
+			if a, ok := n.Cfg.Agent(e.From); ok {
+				home = a.Home
+			}
+			if home == "" || n.Struct.OwnerOf(home) != e.From {
+				return "sender " + e.From + " may not convoke " + e.To + " (no puede-convocar-a relation, not a node owner)"
+			}
+		}
+	}
+	return ""
+}
+
 // --- receiving (REST door between nodes) ------------------------------------
 
 // ReceiveResult is what ReceiveEnvelope returns to the transport layer.
@@ -183,6 +228,12 @@ func (n *Node) ReceiveEnvelope(e *envelope.Envelope, fromNode string) ReceiveRes
 		_ = n.Store.InsertTask(e, envelope.StateRejected, fromNode)
 		n.event(e.From, e.TaskID, "rejected", "intent not in catalog: "+e.Intent)
 		return ReceiveResult{HTTPStatus: 403, Reason: "intent not in catalog"}
+	}
+	// 4b. Phase-2 structure rules (room membership / meeting convocation).
+	if reason := n.structureViolation(e); reason != "" {
+		_ = n.Store.InsertTask(e, envelope.StateRejected, fromNode)
+		n.event(e.From, e.TaskID, "rejected", "structure: "+reason)
+		return ReceiveResult{HTTPStatus: 403, Reason: "structure violation: " + reason}
 	}
 	// 5. Classification: solo-local never leaves the owner's machines; if it
 	// arrived from another node it is rejected here (§5.4).
@@ -243,6 +294,14 @@ func (n *Node) LocalSend(e *envelope.Envelope) (int, string) {
 	}
 	if e.Expired(time.Now().UTC()) {
 		return 422, "expired"
+	}
+	// Phase-2 structure rules, enforced at the origin too so a bad room
+	// publication or meeting convocation is refused and recorded here,
+	// before anything leaves the node.
+	if reason := n.structureViolation(e); reason != "" {
+		_ = n.Store.InsertTask(e, envelope.StateRejected, "")
+		n.event(e.From, e.TaskID, "rejected", "structure: "+reason)
+		return 403, "structure violation: " + reason
 	}
 	// Classification: solo-local may not be routed to a remote node (§5.4).
 	dest := n.destNodeOf(e)
@@ -516,6 +575,10 @@ func (n *Node) watchdogTick() {
 			continue
 		}
 		_ = n.Store.DeleteClaim(tr.Envelope.TaskID)
+		// The process is presumed dead: clear its launch record so the
+		// wake engine can relaunch the task cleanly (it did claim once;
+		// it must not be mistaken for a process that never claimed).
+		_ = n.Store.ClearLaunch(tr.Envelope.TaskID)
 		def := n.Cfg.Intents[tr.Envelope.Intent]
 		if def.RetrySafe {
 			_ = n.Store.SetState(tr.Envelope.TaskID, envelope.StateQueued)

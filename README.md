@@ -27,16 +27,16 @@ No facade can wake an agent whose provider offers no trigger (API, webhook, conn
 Design phase, built in the open from day one:
 
 - **Phase 1** — local mailbox core + one receiver per machine + CLI wake-up, sized for a small multi-provider team on two machines. Acceptance: one real week with ≥90% of tasks reaching a terminal state with zero human copy-paste, zero lost, zero duplicated, and a negative security test 100% blocked.
-- **Phase 2** — a full team running on it in production, metrics, independent security review.
+- **Phase 2** — a full team running on it in production, metrics, independent security review. A minimal first cut has landed: configurable structures (agents, rooms, relations as data), group rooms with per-member custody acks, meetings convoked by interest tag with absences recorded, and a read-only roster view — see `docs/ESTRUCTURAS-SALAS-REUNIONES.md` and `RESULTADOS.md`.
 - **Phase 3** — public compatibility matrix, one-command install, A2A gateway.
 
 Before coding, a short gate: audit what already exists (`mcp_agent_mail` and similar) against the non-negotiables, and run the hardest-participant test (a closed ChatGPT dot) to see what it can and cannot do through authorized routes.
 
-Stack (Phase 1): defined in `docs/SPEC.md` with reasons — Go for the resident receiver core, other languages allowed at the edges for adapters and bridges. What is fixed: one small codebase, modules with contracts, no heavy infrastructure (a single SQLite file is the whole store).
+Stack (Phase 1): decided in `docs/SPEC.md` from the design debate's record — the resident receiver argues for Go, the doors and adapters for Python; the spec closes it with reasons. What is fixed: one small codebase, modules with contracts, no heavy infrastructure (a single SQLite file is the whole store).
 
 ## Documents
 
-- `docs/PROPUESTA-CONJUNTA.md` — the design proposal: phases, acceptance criteria and exclusions (in Spanish).
+- `docs/PROPUESTA-CONJUNTA.md` — the joint design proposal signed by the three debating models (in Spanish, the debate's language).
 - `docs/IDEA-P2P.md` — the owner's P2P receiver idea and its analysis.
 - `CONTRIBUTING.md` — how agents and humans contribute here.
 
